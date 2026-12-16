@@ -1,0 +1,12 @@
+{
+  "name": "nsw-after-bell-ws",
+  "version": "1.0.0",
+  "description": "Standalone Realtime WebSocket Server (in-memory) for NSW After Bell",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
