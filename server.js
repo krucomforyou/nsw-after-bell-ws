@@ -1029,6 +1029,35 @@ function createAfterBellRoom(cfg) {
             }
             return;
         }
+        if (action === 'admin_force_gfx') {
+            if (!pl.isAdmin) return;
+            const mode = data.mode === '3d' ? '3d' : (data.mode === '2d' ? '2d' : null);
+            if (!mode) return;
+            const targetId = data.targetId ? String(data.targetId).trim().slice(0, 40) : '';
+            const msg = JSON.stringify({
+                type: T('force_gfx'),
+                mode,
+                by: pl.name,
+                server_now: now
+            });
+            if (targetId) {
+                const targetWs = idToWs.get(targetId);
+                const target = targetWs ? roomClients.get(targetWs) : null;
+                if (target && targetWs.readyState === WebSocket.OPEN) {
+                    try { targetWs.send(msg); } catch (e) {}
+                    sendJson(ws, { type: T('admin_gfx_ok'), mode, targetName: target.name, count: 1 });
+                }
+            } else {
+                let count = 0;
+                for (const [w] of roomClients.entries()) {
+                    if (w.readyState === WebSocket.OPEN) {
+                        try { w.send(msg); count++; } catch (e) {}
+                    }
+                }
+                sendJson(ws, { type: T('admin_gfx_ok'), mode, targetName: 'ทุกคน', count });
+            }
+            return;
+        }
     }
 
     function broadcastTownSnapshot(now) {
