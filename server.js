@@ -746,15 +746,7 @@ function createAfterBellRoom(cfg) {
         }
 
         if (action === 'proj') {
-            if (!pl.matchId) return;
-            const match = matches.get(pl.matchId);
-            if (!match || match.phase !== 'fight') return;
-            const mySide = match.ws[0] === ws ? 0 : 1;
-            const oppWs = match.ws[1 - mySide];
-            const baseProj = {
-                type: T('proj'),
-                matchId: match.id,
-                round: match.round,
+            const baseProjData = {
                 kind: cfg.validProjKinds.includes(data.kind) ? data.kind : cfg.validProjKinds[0],
                 x: Number(clamp(data.x ?? pl.x, 0, 1200).toFixed(1)),
                 y: Number(clamp(data.y ?? pl.y, 0, 1200).toFixed(1)),
@@ -764,7 +756,29 @@ function createAfterBellRoom(cfg) {
                 scale: Math.round(clamp(data.scale ?? 1, 1, 3))
             };
             const extraProj = cfg.parseExtraProj ? cfg.parseExtraProj(data, pl) : {};
-            sendJson(oppWs, Object.assign(baseProj, extraProj));
+            if (!pl.matchId) {
+                if (pl.mode !== 'town' || peacefulMode) return;
+                const townMsg = JSON.stringify(Object.assign({
+                    type: T('town_proj'),
+                    fromId: pl.id
+                }, baseProjData, extraProj));
+                for (const [w, p] of roomClients.entries()) {
+                    if (w !== ws && w.readyState === WebSocket.OPEN && p.mode === 'town' && !p.matchId) {
+                        try { w.send(townMsg); } catch (e) {}
+                    }
+                }
+                return;
+            }
+            const match = matches.get(pl.matchId);
+            if (!match || match.phase !== 'fight') return;
+            const mySide = match.ws[0] === ws ? 0 : 1;
+            const oppWs = match.ws[1 - mySide];
+            const baseProj = Object.assign({
+                type: T('proj'),
+                matchId: match.id,
+                round: match.round
+            }, baseProjData, extraProj);
+            sendJson(oppWs, baseProj);
             return;
         }
 
