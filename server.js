@@ -30,6 +30,7 @@ function createAfterBellRoom(cfg) {
     const prefix = cfg.prefix; // 'ab_'
     const roomClients = new Map(); // ws -> player
     let forcedGfxMode = null; // '3d' | '2d' | null (เมื่อแอดมินสั่งเปิด/ปิด 3D ทั้งห้อง)
+    let peacefulMode = false; // true = งดปะลอง/งดโจมตี เดินและแชทได้เท่านั้น
     const idToWs = new Map();      // id -> ws
     const queue = [];              // ws[]
     const matches = new Map();     // matchId -> match
@@ -535,7 +536,7 @@ function createAfterBellRoom(cfg) {
                 pl.mode = data.mode;
             }
             roomClients.set(ws, pl);
-            sendJson(ws, { type: T('welcome'), id, online: roomClients.size, server_now: now });
+            sendJson(ws, { type: T('welcome'), id, online: roomClients.size, peacefulMode, server_now: now });
             if (forcedGfxMode) {
                 sendJson(ws, { type: T('force_gfx'), mode: forcedGfxMode, by: 'แอดมิน', server_now: now });
             }
@@ -655,6 +656,7 @@ function createAfterBellRoom(cfg) {
         }
 
         if (action === 'queue_join') {
+            if (peacefulMode) { sendJson(ws, { type: T('peaceful_mode'), enabled: true, by: 'แอดมิน', server_now: now }); return; }
             if (pl.matchId || pl.mode !== 'town') return;
             if (!queue.includes(ws)) queue.push(ws);
             tryMatchmake();
@@ -669,6 +671,7 @@ function createAfterBellRoom(cfg) {
         }
 
         if (action === 'duel_req') {
+            if (peacefulMode) { sendJson(ws, { type: T('peaceful_mode'), enabled: true, by: 'แอดมิน', server_now: now }); return; }
             if (pl.matchId || pl.mode !== 'town') return;
             const targetId = String(data.targetId || '').trim().slice(0, 40);
             if (!targetId || targetId === pl.id) return;
@@ -695,6 +698,7 @@ function createAfterBellRoom(cfg) {
         }
 
         if (action === 'duel_res') {
+            if (peacefulMode) { sendJson(ws, { type: T('peaceful_mode'), enabled: true, by: 'แอดมิน', server_now: now }); return; }
             const fromId = String(data.fromId || '').trim().slice(0, 40);
             const fromWs = idToWs.get(fromId);
             const challenger = fromWs ? roomClients.get(fromWs) : null;
@@ -832,6 +836,7 @@ function createAfterBellRoom(cfg) {
             return;
         }
         if (action === 'br_create') {
+            if (peacefulMode) { sendJson(ws, { type: T('peaceful_mode'), enabled: true, by: 'แอดมิน', server_now: now }); return; }
             if (pl.matchId || pl.brRoomId) return;
             const roomId = cfg.matchPrefix + 'BR_' + (brSeq++);
             const name = String(data.name || ('ห้องของ ' + pl.name)).trim().slice(0, 32) || ('ห้องของ ' + pl.name);
@@ -848,6 +853,7 @@ function createAfterBellRoom(cfg) {
             return;
         }
         if (action === 'br_join') {
+            if (peacefulMode) { sendJson(ws, { type: T('peaceful_mode'), enabled: true, by: 'แอดมิน', server_now: now }); return; }
             if (pl.matchId || pl.brRoomId) return;
             const r = brRooms.get(String(data.roomId || ''));
             if (!r || r.phase !== 'lobby') {
@@ -1029,6 +1035,40 @@ function createAfterBellRoom(cfg) {
                 p.dead = false;
                 if (w.readyState === WebSocket.OPEN) {
                     try { w.send(resetMsg); } catch (e) {}
+                }
+            }
+            return;
+        }
+        if (action === 'admin_peaceful') {
+            if (!pl.isAdmin) return;
+            peacefulMode = !!data.enabled;
+            if (peacefulMode) {
+                for (const m of matches.values()) {
+                    clearTimeout(m.timer);
+                    clearTimeout(m.roundTimer);
+                }
+                matches.clear();
+                for (const r of brRooms.values()) {
+                    clearTimeout(r.timer);
+                }
+                brRooms.clear();
+                queue.length = 0;
+                for (const p of roomClients.values()) {
+                    p.mode = 'town';
+                    p.matchId = null;
+                    p.brRoomId = null;
+                    p.dead = false;
+                }
+            }
+            const pMsg = JSON.stringify({
+                type: T('peaceful_mode'),
+                enabled: peacefulMode,
+                by: pl.name || 'แอดมิน',
+                server_now: now
+            });
+            for (const [w] of roomClients.entries()) {
+                if (w.readyState === WebSocket.OPEN) {
+                    try { w.send(pMsg); } catch (e) {}
                 }
             }
             return;
