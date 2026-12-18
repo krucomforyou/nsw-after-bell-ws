@@ -537,9 +537,6 @@ function createAfterBellRoom(cfg) {
             }
             roomClients.set(ws, pl);
             sendJson(ws, { type: T('welcome'), id, online: roomClients.size, peacefulMode, server_now: now });
-            if (forcedGfxMode) {
-                sendJson(ws, { type: T('force_gfx'), mode: forcedGfxMode, by: 'แอดมิน', server_now: now });
-            }
             return;
         }
 
