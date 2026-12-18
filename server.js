@@ -29,6 +29,7 @@ function sendJson(ws, obj) {
 function createAfterBellRoom(cfg) {
     const prefix = cfg.prefix; // 'ab_'
     const roomClients = new Map(); // ws -> player
+    let forcedGfxMode = null; // '3d' | '2d' | null (เมื่อแอดมินสั่งเปิด/ปิด 3D ทั้งห้อง)
     const idToWs = new Map();      // id -> ws
     const queue = [];              // ws[]
     const matches = new Map();     // matchId -> match
@@ -535,6 +536,9 @@ function createAfterBellRoom(cfg) {
             }
             roomClients.set(ws, pl);
             sendJson(ws, { type: T('welcome'), id, online: roomClients.size, server_now: now });
+            if (forcedGfxMode) {
+                sendJson(ws, { type: T('force_gfx'), mode: forcedGfxMode, by: 'แอดมิน', server_now: now });
+            }
             return;
         }
 
@@ -1048,8 +1052,10 @@ function createAfterBellRoom(cfg) {
                     sendJson(ws, { type: T('admin_gfx_ok'), mode, targetName: target.name, count: 1 });
                 }
             } else {
+                forcedGfxMode = mode;
                 let count = 0;
                 for (const [w] of roomClients.entries()) {
+                    if (w === ws) continue;
                     if (w.readyState === WebSocket.OPEN) {
                         try { w.send(msg); count++; } catch (e) {}
                     }
